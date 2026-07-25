@@ -1,0 +1,45 @@
+@startuml C4_Component
+!include https://raw.githubusercontent.com/plantuml-stdlib/C4-PlantUML/master/C4_Component.puml
+
+top to bottom direction
+
+LAYOUT_WITH_LEGEND()
+
+title Диаграмма компонентов - Передача ставок по депозитам в кол-центры
+
+Person(call_center_manager, "Менеджер кол-центра банка", "Консультирует клиентов по ставкам")
+Person(partner_operator, "Оператор партнерского кол-центра", "Консультирует клиентов по ставкам из файла")
+
+System_Ext(abs, "АБС", "Автоматизированная банковская система (Delphi, Oracle). Источник ставок по депозитам")
+
+Container_Boundary(depositService, "Сервис депозитов (Java Spring Boot, PostgreSQL)") {
+    Component(restApi, "REST API", "Spring Boot", "Эндпоинт для получения ставок системой кол-центра банка")
+    Component(rateCache, "Кэш ставок", "In-memory cache / PostgreSQL", "Хранение базовых и персонализированных ставок по client_id")
+    Component(kafkaConsumer, "Kafka Consumer", "Spring Boot", "Подписка на обновления ставок из Kafka")
+    Component(fileExporter, "File Exporter", "Spring Scheduler + SFTP-клиент", "Формирование XLS-файла и загрузка на SFTP-сервер")
+
+    Rel(kafkaConsumer, rateCache, "Обновляет кэш при получении ставок")
+    Rel(rateCache, restApi, "Предоставляет ставки для REST API")
+    Rel(rateCache, fileExporter, "Передает базовые ставки для формирования файла")
+}
+
+Container(ccSystem, "Система кол-центра банка", "Java Spring Boot, PostgreSQL", "CRM-платформа. Запрашивает ставки у сервиса депозитов через REST API")
+
+Container(sftpServer, "SFTP-сервер банка", "DMZ инфраструктуры банка", "Хранение и передача файлов со ставками")
+
+Container(partnerCc, "Система партнерского кол-центра", "Внешняя ИС", "CRM-платформа партнерского кол-центра. Скачивает файлы ставок с SFTP-сервера банка")
+
+Container(kafka, "Kafka", "Apache Kafka", "Брокер сообщений")
+
+Rel(abs, kafka, "Публикует базовые и персонализированные ставки", "Kafka")
+
+Rel(call_center_manager, ccSystem, "Консультирует клиентов, видит ставки", "HTTPS")
+Rel(partner_operator, partnerCc, "Консультирует клиентов, видит ставки из файла", "HTTPS")
+
+Rel(ccSystem, restApi, "Запрашивает актуальные ставки", "REST API")
+Rel(fileExporter, sftpServer, "Загружает XLS-файл со ставками", "SFTP")
+Rel(partnerCc, sftpServer, "Скачивает XLS-файл со ставками", "SFTP")
+
+Rel(kafka, kafkaConsumer, "Доставляет обновленные ставки из АБС", "Kafka")
+
+@enduml

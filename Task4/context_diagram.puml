@@ -1,0 +1,30 @@
+@startuml C4_Context
+!include https://raw.githubusercontent.com/plantuml-stdlib/C4-PlantUML/master/C4_Context.puml
+
+LAYOUT_WITH_LEGEND()
+
+title Диаграмма контекста - Передача ставок по депозитам в кол-центры
+
+Person(call_center_manager, "Менеджер кол-центра банка", "Сотрудник банка, консультирующий клиентов по ставкам")
+Person(partner_operator, "Оператор партнерского кол-центра", "Сотрудник внешнего партнерского кол-центра")
+
+System(deposit_service, "Сервис депозитов", "Кэширование ставок, REST API для внутренних систем, формирование XLS-файлов (Java Spring Boot, PostgreSQL, Kafka)")
+System(cc_system, "Система кол-центра банка", "CRM-платформа для обработки обращений клиентов (Java Spring Boot, PostgreSQL)")
+System(abs, "АБС", "Автоматизированная банковская система — источник ставок по депозитам (Delphi, Oracle)")
+System(sftp, "SFTP-сервер банка", "Сервер для хранения и передачи файлов со ставками. Развернут в DMZ инфраструктуры банка")
+System(kafka, "Kafka", "Apache Kafka — брокер сообщений для асинхронного обмена данными")
+
+System_Ext(partner_cc, "Система партнерского кол-центра", "Внешняя CRM-платформа партнерского кол-центра")
+
+Rel(abs, kafka, "Публикует базовые и персонализированные ставки", "Kafka")
+Rel(kafka, deposit_service, "Доставляет обновленные ставки для кэширования", "Kafka")
+
+Rel(deposit_service, cc_system, "Предоставляет актуальные ставки (базовые и персонализированные)", "REST API")
+Rel(deposit_service, sftp, "Загружает XLS-файл с актуальными базовыми ставками", "SFTP")
+
+Rel(sftp, partner_cc, "Предоставляет файлы со ставками для скачивания", "SFTP")
+
+Rel(call_center_manager, cc_system, "Консультирует клиентов, видит актуальные ставки")
+Rel(partner_operator, partner_cc, "Консультирует клиентов, видит ставки из файла")
+
+@enduml

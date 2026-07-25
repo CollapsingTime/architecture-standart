@@ -1,0 +1,81 @@
+@startuml C4_Container
+!include https://raw.githubusercontent.com/plantuml-stdlib/C4-PlantUML/master/C4_Container.puml
+
+top to bottom direction
+
+LAYOUT_WITH_LEGEND()
+
+title Диаграмма контейнеров - Открытие депозитов онлайн (MVP)
+
+Person(client, "Клиент интернет-банка", "Авторизованный клиент, открывающий депозит через интернет-банк")
+Person(newClient, "Новый клиент", "Неавторизованный клиент, подающий заявку на депозит через сайт")
+Person(managerDeposit, "Менеджер бэк-офиса депозитов", "Сотрудник отдела депозитов, обрабатывающий заявки и определяющий ставки")
+Person(managerCredit, "Менеджер бэк-офиса кредитования", "Сотрудник отдела кредитования, рассчитывающий ставки на основе кредитного риска")
+Person(callCenterManager, "Менеджер кол-центра", "Сотрудник кол-центра, обрабатывающий заявки с сайта")
+
+Container(site, "Сайт", "PHP + React.js", "Отображение информации о депозитах со ставками из сервиса депозитов, форма подачи заявки")
+
+Container_Boundary(absPlatform, "Платформа АБС") {
+    Container(absSystem, "АБС", "Delphi, PL-SQL", "Автоматизированная банковская система - учёт операций по счетам и бухгалтерия")
+    ContainerDb(absDb, "БД АБС", "Oracle", "Хранение данных о счетах, операциях, ставках")
+    Rel(absSystem, absDb, "Чтение/запись данных", "SQL")
+}
+
+Container_Boundary(internetBankSystem, "Система интернет-банка") {
+    Container(internetBank, "Интернет-банк", "ASP.NET MVC 4.5, .NET Framework 4.5", "Авторизация, просмотр депозитов с персонализированными ставками, создание заявок, ввод СМС-кода")
+    ContainerDb(internetBankDb, "БД Интернет-банка", "MS SQL", "Хранение данных интернет-банка")
+    Rel(internetBank, internetBankDb, "Чтение/запись данных", "SQL")
+}
+
+Container_Boundary(depositSystem, "Сервис для работы с депозитами") {
+    Container(depositService, "Сервис депозитов", ".NET Core", "Маршрутизация запросов от интернет-банка и сайта, кэширование базовых и персонализированных ставок (in-memory, по client_id), передача заявок в АБС, запрос и валидация СМС-кодов")
+}
+
+Container_Boundary(callCenterSystem, "Система кол-центра") {
+    Container(callCenterInterface, "Интерфейс кол-центра", "React.js", "Веб-интерфейс для обработки заявок клиентов")
+    Container(callCenterApi, "API кол-центра", "Java Spring Boot", "Бэкенд системы кол-центра")
+    ContainerDb(callCenterDb, "БД кол-центра", "PostgreSQL", "Хранение данных об обращениях клиентов")
+    Rel(callCenterInterface, callCenterApi, "Чтение/запись данных", "REST")
+    Rel(callCenterApi, callCenterDb, "Чтение/запись данных", "SQL")
+}
+
+Container_Boundary(СМСSystem, "Система СМС-уведомлений") {
+    Container(СМСGateway, "СМС-шлюз", "Собственная разработка", "Отправка СМС-кодов подтверждения и уведомлений клиентам")
+}
+
+ContainerQueue(messageQueue, "Kafka", "Apache Kafka", "Брокер сообщений для асинхронного взаимодействия между сервисами")
+
+System_Ext(telecomOperator, "Телеком-оператор", "Внешний оператор по отправке СМС")
+
+Rel(newClient, site, "Ознакомление с депозитами, подача заявки", "HTTPS/TLS")
+Rel(site, depositService, "Запрос актуальных ставок для отображения на сайте", "REST API")
+Rel(site, callCenterInterface, "Передаёт заявку менеджеру", "HTTPS/TLS")
+Rel(callCenterManager, callCenterInterface, "Обработка клиентских заявок", "HTTPS")
+Rel(callCenterManager, absSystem, "Работает с заявками в АБС", "HTTPS")
+Rel(callCenterApi, absSystem, "Передаёт обращение в АБС", "REST API")
+Rel(absSystem, callCenterApi, "Возвращает результат обработки заявки и согласованную ставку", "REST API")
+Rel(callCenterApi, depositService, "Запрос персонализированных ставок для обработки заявки с сайта (UC5)", "REST API")
+
+Rel(client, internetBank, "Авторизуется, выбирает депозит, подтверждает СМС-кодом", "HTTPS/TLS")
+Rel(internetBank, depositService, "Запрашивает ставки, создаёт заявку, передаёт СМС-код", "REST API")
+Rel(depositService, messageQueue, "Передаёт заявки и запросы ставок в Kafka", "Kafka protocol")
+Rel(messageQueue, absSystem, "Доставляет заявки из сервиса депозитов в АБС", "Kafka protocol")
+Rel(absSystem, messageQueue, "Отправляет результаты обработки обратно", "Kafka protocol")
+Rel(messageQueue, depositService, "Доставляет результаты из АБС в сервис депозитов", "Kafka protocol")
+
+Rel(depositService, СМСGateway, "Запрашивает отправку СМС-кода клиенту", "REST API")
+Rel(СМСGateway, telecomOperator, "Отправляет СМС", "REST API")
+Rel(СМСGateway, client, "Доставляет СМС-код клиенту")
+Rel(client, internetBank, "Вводит СМС-код для подтверждения")
+Rel(internetBank, depositService, "Передаёт СМС-код для валидации", "REST API")
+Rel(depositService, СМСGateway, "Валидирует СМС-код", "REST API")
+
+Rel(absSystem, СМСGateway, "Отправляет СМС-уведомление о подтверждении ставки/открытии депозита", "REST API")
+
+Rel(managerDeposit, absSystem, "Обрабатывает заявку, определяет ставку", "HTTPS")
+Rel(managerCredit, absSystem, "Анализирует кредитный риск, передаёт ставки", "HTTPS")
+
+Rel(absSystem, messageQueue, "Публикует базовые ставки по расписанию и персонализированные ставки по client_id при фиксации в АБС", "Kafka protocol")
+Rel(messageQueue, depositService, "Доставляет ставки для кэширования (базовые и персонализированные по client_id)", "Kafka protocol")
+
+@enduml
