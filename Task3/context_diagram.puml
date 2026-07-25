@@ -1,0 +1,45 @@
+@startuml C4_Context
+!include https://raw.githubusercontent.com/plantuml-stdlib/C4-PlantUML/master/C4_Context.puml
+
+LAYOUT_WITH_LEGEND()
+
+title Диаграмма контекста - Открытие депозитов онлайн (MVP)
+
+Person(client_not_auth, "Клиент (неавторизованный)", "Посетитель сайта, потенциальный вкладчик")
+Person(client_auth, "Клиент (авторизованный)", "Авторизованный пользователь интернет-банка")
+Person(call_center_manager, "Менеджер кол-центра", "Сотрудник банка, обрабатывающий заявки с сайта")
+Person(back_office_deposit, "Менеджер бэк-офиса депозитов", "Менеджер бэк-офиса, определяющий ставки")
+Person(back_office_credit, "Менеджер бэк-офиса кредитования", "Менеджер бэк-офиса, рассчитывающий ставки")
+
+System(site, "Сайт банка", "Маркетинговая витрина: показ депозитов, форма сбора заявок (PHP + React.js)")
+System(ib, "Интернет-банк", "Личный кабинет клиента (ASP.NET MVC 4.5)")
+System(deposit_service, "Сервис депозитов", "Бизнес-логика работы с депозитами: кэширование ставок, СМС-верификация, передача заявок (.NET Core)")
+System(abs, "АБС", "Автоматизированная банковская система — учёт операций по счетам и бухгалтерия (Delphi, Oracle)")
+System(cc_system, "Система кол-центра", "CRM-платформа для обработки обращений клиентов (Java Spring Boot, PostgreSQL)")
+System(СМС_gateway, "СМС-шлюз", "Внутренний компонент IT-отдела для агрегации и отправки СМС")
+
+System_Ext(СМС_operator, "Телеком-оператор", "Внешний оператор по доставке СМС-сообщений клиентам")
+
+Rel(client_not_auth, site, "Просматривает депозиты и оставляет заявку", "HTTPS/TLS")
+Rel(client_auth, ib, "Просматривает ставки и открывает депозит", "HTTPS/TLS")
+
+Rel(site, deposit_service, "Запрос актуальных ставок для отображения на сайте", "REST API")
+Rel(site, cc_system, "Регистрация обращения на открытие депозита", "HTTPS/TLS")
+Rel(call_center_manager, cc_system, "Обработка заявки на открытие депозита")
+
+Rel(ib, deposit_service, "Запросы ставок и заявок", "REST API")
+Rel(cc_system, deposit_service, "Запрос персонализированных ставок для обработки заявки с сайта (UC5)", "REST API")
+Rel(cc_system, abs, "Передача обращений клиентов в АБС (существующая интеграция)", "REST API")
+Rel(deposit_service, abs, "Передача заявок в АБС", "Asynchronous messaging (Kafka)")
+Rel(abs, deposit_service, "Публикация базовых и персонализированных ставок в Kafka", "Asynchronous messaging (Kafka)")
+Rel(deposit_service, СМС_gateway, "Отправка СМС-кодов подтверждения клиенту", "REST API")
+
+Rel(back_office_deposit, abs, "Обработка заявок и управление ставками")
+Rel(back_office_credit, abs, "Предоставление кредитных показателей для определения спецусловий")
+
+Rel(abs, СМС_gateway, "Отправка СМС-уведомлений о ставке и открытии депозита", "REST API")
+Rel(СМС_gateway, СМС_operator, "Передача СМС для доставки", "REST API")
+Rel(СМС_operator, client_not_auth, "Доставка СМС-уведомления")
+Rel(СМС_operator, client_auth, "Доставка СМС-кода и уведомления")
+
+@enduml
